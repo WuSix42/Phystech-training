@@ -149,7 +149,15 @@ def pick_better_text(a: str, b: str) -> str:
         return b_s
     if b_ph and not a_ph:
         return a_s
-    return a_s if len(a_s) >= len(b_s) else b_s
+    if a_ph and b_ph:
+        return a_s
+    # Only replace a with b if b strictly extends a (e.g. continuation/fuller OCR);
+    # never overwrite a valid answer/solution with an unrelated longer one from another section.
+    if a_s in b_s:
+        return b_s
+    if b_s in a_s:
+        return a_s
+    return a_s
 
 
 def pick_better_variant(a, b):
@@ -277,6 +285,7 @@ def main():
                     "solution": sol,
                     "answer": ans,
                     "images": it.get("images") or [],
+                    "_series": series,
                 }
                 if it.get("diagrams_to_crop"):
                     rec["diagrams_to_crop"] = it["diagrams_to_crop"]
@@ -317,11 +326,27 @@ def main():
         for idx, existing in enumerate(candidates):
             s_ex = existing["statement"]
             s_new = r["statement"]
-            # If one has no real statement (answer/solution-only), or statements are similar -> stitch/dedup
-            if is_placeholder(s_ex) or is_placeholder(s_new) or statements_similar(s_ex, s_new):
+            if not is_placeholder(s_ex) and not is_placeholder(s_new) and statements_similar(s_ex, s_new):
                 candidates[idx] = merge_records(existing, r)
                 matched = True
                 break
+            # Answer/solution-only fragment: only stitch if unambiguous (single candidate,
+            # compatible series, and does not conflict with an already-attached distinct answer)
+            if (is_placeholder(s_ex) or is_placeholder(s_new)) and len(candidates) == 1:
+                same_series = existing.get("_series") == r.get("_series")
+                resh_pair = (
+                    (existing.get("_series") or "").startswith(str(r["year"]))
+                    and (r.get("_series") or "").startswith(str(r["year"]))
+                    and ("resheniya" in (existing.get("_series") or "") or "resheniya" in (r.get("_series") or ""))
+                )
+                if same_series or resh_pair:
+                    ex_ans = (existing.get("answer") or "").strip()
+                    new_ans = (r.get("answer") or "").strip()
+                    if ex_ans and new_ans and ex_ans != new_ans and ex_ans not in new_ans and new_ans not in ex_ans:
+                        continue
+                    candidates[idx] = merge_records(existing, r)
+                    matched = True
+                    break
         if not matched:
             candidates.append(r)
 
@@ -329,6 +354,7 @@ def main():
     stitched = []
     for key in sorted(buckets.keys(), key=lambda k: (str(k[0]), str(k[1] or ""), str(k[2] or ""), str(k[3] or ""), str(k[4] or ""))):
         for rec in buckets[key]:
+            rec.pop("_series", None)
             # Clean placeholder-only fields
             if is_placeholder(rec["statement"]):
                 rec["statement"] = ""
