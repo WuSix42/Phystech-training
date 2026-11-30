@@ -1,0 +1,6 @@
+﻿.venv/
+raw_files/
+work/
+__pycache__/
+*.pyc
+.env

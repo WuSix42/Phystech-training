@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="description" content="Интерактивный задачник и конструктор вариантов олимпиады Физтех по математике (1986–2026)">
+  <title>Физтех — Задачник по математике</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+
+  <!-- KaTeX -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-left">
+      <button id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="Открыть меню тем" title="Темы">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="brand">
+        <span class="brand-badge">Φ</span>
+        <div class="brand-text">
+          <span class="brand-title">Физтех</span>
+          <span class="brand-sub">Задачник 1986–2026</span>
+        </div>
+      </div>
+    </div>
+
+    <nav class="mode-switcher" role="tablist" aria-label="Режим работы">
+      <button id="tab-catalog" class="mode-btn active" role="tab" aria-selected="true" data-mode="catalog">
+        Каталог задач
+      </button>
+      <button id="tab-builder" class="mode-btn" role="tab" aria-selected="false" data-mode="builder">
+        Конструктор вариантов
+      </button>
+    </nav>
+
+    <div class="header-right">
+      <button id="sync-btn" class="btn btn-outline btn-sm" title="Синхронизация через GitHub Gist">
+        <span id="sync-dot" class="sync-dot"></span>
+        <span class="sync-label">Синхронизация</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <p>Загрузка базы задач…</p>
+  </div>
+
+  <!-- MODE 1: CATALOG -->
+  <main id="catalog-view" class="app-main catalog-layout">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+    <aside id="topic-sidebar" class="sidebar" aria-label="Дерево тем">
+      <div class="sidebar-header">
+        <div>
+          <h2>Темы и подтемы</h2>
+          <div id="global-progress-text" class="progress-summary">Решено: 0 / 0</div>
+        </div>
+        <button id="close-sidebar-btn" class="icon-btn mobile-only" aria-label="Закрыть меню">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="global-progress-bar">
+        <div id="global-progress-fill" class="global-progress-fill" style="width: 0%"></div>
+      </div>
+      <div id="topic-tree" class="topic-tree"></div>
+    </aside>
+
+    <section class="catalog-content">
+      <div class="filters-panel card">
+        <div class="filters-row">
+          <div class="search-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="filter-search" type="search" placeholder="Поиск по тексту, году, номеру или ID…" autocomplete="off">
+          </div>
+
+          <div class="status-pills" role="group" aria-label="Фильтр по статусу">
+            <button class="pill active" data-status="all">Все</button>
+            <button class="pill" data-status="unsolved">Не решено</button>
+            <button class="pill" data-status="solved">Решено</button>
+            <button class="pill" data-status="favorite">★ Избранное</button>
+          </div>
+        </div>
+
+        <div class="filters-row filters-secondary">
+          <div class="filter-group">
+            <label>Сложность:</label>
+            <input id="filter-diff-min" type="number" min="1" max="10" value="1" aria-label="Минимальная сложность">
+            <span>–</span>
+            <input id="filter-diff-max" type="number" min="1" max="10" value="10" aria-label="Максимальная сложность">
+          </div>
+
+          <div class="filter-group">
+            <label>Годы:</label>
+            <input id="filter-year-min" type="number" min="1986" max="2026" placeholder="1986" aria-label="Год от">
+            <span>–</span>
+            <input id="filter-year-max" type="number" min="1986" max="2026" placeholder="2026" aria-label="Год до">
+            <div class="year-presets">
+              <button class="chip" data-ymin="" data-ymax="">Все</button>
+              <button class="chip" data-ymin="2015" data-ymax="2026">2015–2026</button>
+              <button class="chip" data-ymin="2008" data-ymax="2014">2008–2014</button>
+              <button class="chip" data-ymin="1986" data-ymax="2007">1986–2007</button>
+            </div>
+          </div>
+
+          <div class="filter-actions">
+            <span id="results-count" class="results-count">Найдено: 0</span>
+            <button id="reset-filters-btn" class="btn btn-ghost btn-sm">Сбросить</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="catalog-list" class="problems-list"></div>
+
+      <div id="catalog-pagination" class="pagination-wrap" hidden>
+        <button id="load-more-btn" class="btn btn-outline">Показать ещё</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODE 2: VARIANT BUILDER -->
+  <main id="builder-view" class="app-main builder-layout" hidden>
+    <section class="builder-settings card">
+      <div class="builder-settings-header">
+        <h2>Настройки генерации варианта</h2>
+        <div class="topic-bulk-actions">
+          <button id="builder-select-all" class="btn btn-ghost btn-sm">Выбрать все</button>
+          <button id="builder-deselect-all" class="btn btn-ghost btn-sm">Снять все</button>
+        </div>
+      </div>
+
+      <div id="builder-topics" class="builder-topics-grid"></div>
+
+      <div class="builder-controls-grid">
+        <div class="control-box">
+          <label for="builder-count">Количество задач (1–15)</label>
+          <input id="builder-count" type="number" min="1" max="15" value="7">
+        </div>
+
+        <div class="control-box">
+          <label>Диапазон сложности (1–10)</label>
+          <div class="inline-range">
+            <input id="builder-diff-min" type="number" min="1" max="10" value="1">
+            <span>–</span>
+            <input id="builder-diff-max" type="number" min="1" max="10" value="10">
+          </div>
+        </div>
+
+        <div class="control-box">
+          <label>Годы (опционально)</label>
+          <div class="inline-range">
+            <input id="builder-year-min" type="number" min="1986" max="2026" placeholder="1986">
+            <span>–</span>
+            <input id="builder-year-max" type="number" min="1986" max="2026" placeholder="2026">
+          </div>
+        </div>
+
+        <div class="control-box checkboxes-box">
+          <label class="toggle-label">
+            <input id="builder-exclude-solved" type="checkbox" checked>
+            <span>Исключить уже решённые задачи</span>
+          </label>
+          <label class="toggle-label">
+            <input id="builder-sort-asc" type="checkbox" checked>
+            <span>По возрастанию сложности</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="builder-generate-row">
+        <button id="generate-variant-btn" class="btn btn-primary">Сгенерировать вариант</button>
+        <span id="builder-available-hint" class="muted-hint"></span>
+      </div>
+
+      <div id="builder-warning" class="alert-warning" hidden></div>
+    </section>
+
+    <section id="variant-area" class="variant-area" hidden>
+      <div class="variant-toolbar card">
+        <div class="variant-title-group">
+          <h2 id="variant-title">Тренировочный вариант</h2>
+          <span id="variant-meta" class="muted-hint"></span>
+        </div>
+
+        <div class="timer-widget">
+          <span class="timer-label">Таймер (4 ч):</span>
+          <span id="timer-display" class="timer-display">04:00:00</span>
+          <button id="timer-start-btn" class="btn btn-outline btn-sm">Старт</button>
+          <button id="timer-reset-btn" class="btn btn-ghost btn-sm">Сброс</button>
+        </div>
+
+        <button id="regenerate-variant-btn" class="btn btn-primary btn-sm">Сгенерировать новый вариант</button>
+      </div>
+
+      <div id="variant-list" class="problems-list"></div>
+    </section>
+  </main>
+
+  <!-- LIGHTBOX DIALOG -->
+  <dialog id="lightbox-dialog" class="lightbox-dialog">
+    <button id="lightbox-close" class="lightbox-close" aria-label="Закрыть изображение">✕</button>
+    <img id="lightbox-img" src="" alt="Увеличенный чертёж">
+  </dialog>
+
+  <!-- SYNC DIALOG -->
+  <dialog id="sync-dialog" class="modal-dialog">
+    <div class="modal-header">
+      <h3>Синхронизация прогресса (GitHub Gist)</h3>
+      <button id="sync-close-btn" class="icon-btn" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-desc">
+        Прогресс (решённые задачи, избранное, заметки) хранится локально в браузере. Чтобы синхронизировать его между ПК и телефоном, вставьте GitHub Personal Access Token с правом <code>gist</code>.
+      </p>
+
+      <div class="form-field">
+        <label for="gist-token-input">GitHub Personal Access Token (<code>gist</code>)</label>
+        <input id="gist-token-input" type="password" placeholder="ghp_... или github_pat_..." autocomplete="off">
+      </div>
+
+      <div class="form-field">
+        <label for="gist-id-input">Gist ID (создаётся автоматически или вставьте с другого устройства)</label>
+        <input id="gist-id-input" type="text" placeholder="Оставьте пустым при первом создании" autocomplete="off">
+      </div>
+
+      <div id="sync-status-box" class="sync-status-box">Статус: не подключено</div>
+
+      <div class="modal-actions">
+        <button id="create-gist-btn" class="btn btn-primary">Создать приватный Gist</button>
+        <button id="find-gist-btn" class="btn btn-outline">Найти существующий Gist</button>
+        <button id="sync-now-btn" class="btn btn-outline">Синхронизировать сейчас</button>
+        <button id="disconnect-gist-btn" class="btn btn-ghost">Отключить</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
