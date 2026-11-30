@@ -5,6 +5,8 @@
   const STORAGE_VARIANT = 'phystech_last_variant_v1';
   const STORAGE_GIST = 'phystech_gist_v1';
   const STORAGE_TIMER = 'phystech_timer_v1';
+  const STORAGE_THEME = 'phystech_theme_v1';
+  const STORAGE_INVERT_DIAGRAMS = 'phystech_invert_diagrams_v1';
   const GIST_FILENAME = 'phystech-progress.json';
   const PAGE_SIZE = 25;
   const FOUR_HOURS = 4 * 3600;
@@ -114,6 +116,62 @@
     return 'diff-olymp';
   }
 
+  function renderStarSvg(active) {
+    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="${active ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+  }
+
+  // --- Theme & UI Preferences ---
+  function applyTheme(theme) {
+    const t = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+    const meta = $('#theme-color-meta');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#0f1117' : '#f5f7fb');
+    const btn = $('#theme-toggle-btn');
+    if (btn) {
+      const label = t === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    }
+  }
+
+  function initTheme() {
+    let saved = null;
+    try { saved = localStorage.getItem(STORAGE_THEME); } catch {}
+    const mql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const initial = (saved === 'dark' || saved === 'light') ? saved : (mql && mql.matches ? 'dark' : 'light');
+    applyTheme(initial);
+
+    if (mql && typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', (e) => {
+        try {
+          if (!localStorage.getItem(STORAGE_THEME)) {
+            applyTheme(e.matches ? 'dark' : 'light');
+          }
+        } catch {}
+      });
+    }
+
+    let inv = false;
+    try { inv = localStorage.getItem(STORAGE_INVERT_DIAGRAMS) === '1'; } catch {}
+    const invToggle = $('#invert-diagrams-toggle');
+    if (invToggle) {
+      invToggle.checked = inv;
+      document.documentElement.toggleAttribute('data-invert-diagrams', inv);
+    }
+  }
+
+  function syncHeaderHeightVar() {
+    const hdr = $('.app-header');
+    if (!hdr) return;
+    const update = () => {
+      document.documentElement.style.setProperty('--header-h', `${Math.ceil(hdr.getBoundingClientRect().height)}px`);
+    };
+    update();
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(update).observe(hdr);
+    }
+  }
+
   // --- Persistence ---
   function loadLocalState() {
     try {
@@ -218,8 +276,48 @@
   }
 
   // --- Mode Switching ---
+  function updateBottomNavActive() {
+    const sidebarOpen = $('#topic-sidebar')?.classList.contains('open');
+    $('#bnav-catalog')?.classList.toggle('active', state.mode === 'catalog' && !sidebarOpen);
+    $('#bnav-topics')?.classList.toggle('active', Boolean(sidebarOpen));
+    $('#bnav-builder')?.classList.toggle('active', state.mode === 'builder' && !sidebarOpen);
+  }
+
+  function updateActiveFiltersUI() {
+    const { topic, subtopic, status, diffMin, diffMax, yearMin, yearMax } = state.filters;
+    let count = 0;
+    if (status !== 'all') count++;
+    if (diffMin > 1 || diffMax < 10) count++;
+    if (yearMin !== null || yearMax !== null) count++;
+
+    const badge = $('#active-filters-badge');
+    if (badge) {
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+    }
+
+    const topicChip = $('#active-topic-chip');
+    const topicLabel = $('#active-topic-label');
+    if (topicChip && topicLabel) {
+      if (topic) {
+        topicLabel.textContent = subtopic ? `${topic} → ${subtopic}` : topic;
+        topicChip.hidden = false;
+      } else {
+        topicChip.hidden = true;
+      }
+    }
+
+    $$('.year-presets .chip').forEach((chip) => {
+      const cMin = chip.dataset.ymin ? parseInt(chip.dataset.ymin, 10) : null;
+      const cMax = chip.dataset.ymax ? parseInt(chip.dataset.ymax, 10) : null;
+      chip.classList.toggle('active', cMin === yearMin && cMax === yearMax);
+    });
+  }
+
   function setMode(mode) {
+    const modeChanged = state.mode !== mode;
     state.mode = mode;
+    closeMobileSidebar();
     const isCat = mode === 'catalog';
     $('#catalog-view').hidden = !isCat;
     $('#builder-view').hidden = isCat;
@@ -228,6 +326,11 @@
     $('#tab-builder').classList.toggle('active', !isCat);
     $('#tab-builder').setAttribute('aria-selected', String(!isCat));
     $('#mobile-menu-btn').style.visibility = isCat ? 'visible' : 'hidden';
+    updateBottomNavActive();
+
+    if (modeChanged) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
 
     if (!isCat) {
       updateBuilderAvailableHint();
@@ -246,6 +349,11 @@
     $('#global-progress-text').textContent = `Решено: ${solvedAll} / ${totalAll}`;
     const pct = totalAll ? Math.round((solvedAll / totalAll) * 100) : 0;
     $('#global-progress-fill').style.width = `${pct}%`;
+
+    const hdrText = $('#header-progress-text');
+    const hdrFill = $('#header-progress-fill');
+    if (hdrText) hdrText.textContent = `${solvedAll}/${totalAll}`;
+    if (hdrFill) hdrFill.style.width = `${pct}%`;
 
     const container = $('#topic-tree');
     const frag = document.createDocumentFragment();
@@ -335,11 +443,13 @@
   function openMobileSidebar() {
     $('#topic-sidebar').classList.add('open');
     $('#sidebar-backdrop').classList.add('open');
+    updateBottomNavActive();
   }
 
   function closeMobileSidebar() {
     $('#topic-sidebar').classList.remove('open');
     $('#sidebar-backdrop').classList.remove('open');
+    updateBottomNavActive();
   }
 
   // --- Catalog Filtering (Synchronous & Pre-indexed) ---
@@ -379,6 +489,7 @@
     });
 
     $('#results-count').textContent = `Найдено: ${state.filteredProblems.length} задач`;
+    updateActiveFiltersUI();
     renderCatalogList(true);
   }
 
@@ -514,11 +625,11 @@
             <input type="checkbox" class="solved-checkbox" ${isSolved ? 'checked' : ''}>
             <span>Решено</span>
           </label>
-          <button class="fav-btn ${isFav ? 'active' : ''}" title="В избранное" aria-label="Избранное">${isFav ? '★' : '☆'}</button>
+          <button class="fav-btn ${isFav ? 'active' : ''}" title="В избранное" aria-label="Избранное">${renderStarSvg(isFav)}</button>
         </div>
       </div>
       <div class="problem-topics-row">${escapeHtml(p.topic)} → ${escapeHtml(p.subtopic)}</div>
-      <div class="problem-statement" style="white-space:pre-wrap">${escapeHtml(p.statement)}</div>
+      <div class="problem-statement">${escapeHtml(p.statement)}</div>
       ${stmtImagesHtml}
       ${solHtml}
       ${clonesHtml}
@@ -570,6 +681,13 @@
       if (state.mode === 'catalog') {
         renderTopicTree();
       } else {
+        const totalAll = state.problems.length;
+        const solvedAll = state.problems.reduce((acc, pr) => acc + (state.progress.solved[pr.id] ? 1 : 0), 0);
+        const pct = totalAll ? Math.round((solvedAll / totalAll) * 100) : 0;
+        const hdrText = $('#header-progress-text');
+        const hdrFill = $('#header-progress-fill');
+        if (hdrText) hdrText.textContent = `${solvedAll}/${totalAll}`;
+        if (hdrFill) hdrFill.style.width = `${pct}%`;
         updateBuilderAvailableHint();
       }
     });
@@ -580,7 +698,7 @@
       if (nowFav) state.progress.favorites[p.id] = true;
       else delete state.progress.favorites[p.id];
       favBtn.classList.toggle('active', nowFav);
-      favBtn.textContent = nowFav ? '★' : '☆';
+      favBtn.innerHTML = renderStarSvg(nowFav);
       saveProgress(true);
     });
 
@@ -898,15 +1016,22 @@
   }
 
   // --- GitHub Gist Sync ---
+  function setSyncingState(isSyncing) {
+    $('#sync-dot')?.classList.toggle('syncing', isSyncing);
+    $('#bnav-sync-dot')?.classList.toggle('syncing', isSyncing);
+  }
+
   function updateSyncIndicator() {
     const dot = $('#sync-dot');
+    const bnavDot = $('#bnav-sync-dot');
     const box = $('#sync-status-box');
-    if (state.gist.token && state.gist.gistId) {
-      dot.classList.add('connected');
+    const connected = Boolean(state.gist.token && state.gist.gistId);
+    if (dot) dot.classList.toggle('connected', connected);
+    if (bnavDot) bnavDot.classList.toggle('connected', connected);
+    if (connected) {
       const dt = state.gist.lastSyncedAt ? new Date(state.gist.lastSyncedAt).toLocaleString('ru-RU') : 'ещё не выполнялась';
       box.textContent = `Статус: подключено (Gist ID: ${state.gist.gistId}). Последняя синхронизация: ${dt}`;
     } else {
-      dot.classList.remove('connected');
       box.textContent = 'Статус: не подключено';
     }
   }
@@ -933,7 +1058,7 @@
   async function createPrivateGist() {
     const token = $('#gist-token-input').value.trim();
     if (!token) return showToast('Введите GitHub Personal Access Token.');
-    $('#sync-dot').classList.add('syncing');
+    setSyncingState(true);
     try {
       const data = await githubRequest('https://api.github.com/gists', {
         method: 'POST',
@@ -954,14 +1079,14 @@
     } catch (err) {
       showToast(`Ошибка создания Gist: ${err.message}`);
     } finally {
-      $('#sync-dot').classList.remove('syncing');
+      setSyncingState(false);
     }
   }
 
   async function findExistingGist() {
     const token = $('#gist-token-input').value.trim();
     if (!token) return showToast('Введите GitHub Token.');
-    $('#sync-dot').classList.add('syncing');
+    setSyncingState(true);
     try {
       const gists = await githubRequest('https://api.github.com/gists?per_page=50');
       const found = gists.find((g) => g.files && g.files[GIST_FILENAME]);
@@ -977,7 +1102,7 @@
     } catch (err) {
       showToast(`Ошибка поиска Gist: ${err.message}`);
     } finally {
-      $('#sync-dot').classList.remove('syncing');
+      setSyncingState(false);
     }
   }
 
@@ -988,7 +1113,7 @@
 
     state.gist.token = token;
     state.gist.gistId = gistId;
-    $('#sync-dot').classList.add('syncing');
+    setSyncingState(true);
 
     try {
       const remoteGist = await githubRequest(`https://api.github.com/gists/${gistId}`);
@@ -1032,7 +1157,7 @@
       console.warn('Gist sync error:', err);
       showToast(`Ошибка синхронизации: ${err.message}`);
     } finally {
-      $('#sync-dot').classList.remove('syncing');
+      setSyncingState(false);
     }
   }
 
@@ -1046,9 +1171,51 @@
     $('#tab-catalog').addEventListener('click', () => setMode('catalog'));
     $('#tab-builder').addEventListener('click', () => setMode('builder'));
 
+    $('#theme-toggle-btn')?.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = current === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem(STORAGE_THEME, next); } catch {}
+      applyTheme(next);
+    });
+
+    $('#invert-diagrams-toggle')?.addEventListener('change', (e) => {
+      const enabled = e.target.checked;
+      try { localStorage.setItem(STORAGE_INVERT_DIAGRAMS, enabled ? '1' : '0'); } catch {}
+      document.documentElement.toggleAttribute('data-invert-diagrams', enabled);
+    });
+
     $('#mobile-menu-btn').addEventListener('click', openMobileSidebar);
     $('#close-sidebar-btn').addEventListener('click', closeMobileSidebar);
     $('#sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+
+    // Mobile bottom navigation
+    $('#bnav-catalog')?.addEventListener('click', () => setMode('catalog'));
+    $('#bnav-builder')?.addEventListener('click', () => setMode('builder'));
+    $('#bnav-topics')?.addEventListener('click', () => {
+      const sidebarOpen = $('#topic-sidebar').classList.contains('open');
+      if (state.mode !== 'catalog') {
+        setMode('catalog');
+        openMobileSidebar();
+      } else if (sidebarOpen) {
+        closeMobileSidebar();
+      } else {
+        openMobileSidebar();
+      }
+    });
+
+    // Collapsible mobile filters
+    $('#toggle-filters-btn')?.addEventListener('click', () => {
+      const panel = $('#filters-panel');
+      const expanded = panel.classList.toggle('filters-expanded');
+      $('#toggle-filters-btn').setAttribute('aria-expanded', String(expanded));
+    });
+
+    $('#active-topic-chip')?.addEventListener('click', () => {
+      state.filters.topic = null;
+      state.filters.subtopic = null;
+      renderTopicTree();
+      applyCatalogFilters(true);
+    });
 
     // Search & Filters (debounced 250ms)
     $('#filter-search').addEventListener('input', (e) => {
@@ -1166,13 +1333,18 @@
 
     // Sync Dialog
     const syncDlg = $('#sync-dialog');
-    $('#sync-btn').addEventListener('click', () => {
+    const openSyncDialog = () => {
       $('#gist-token-input').value = state.gist.token;
       $('#gist-id-input').value = state.gist.gistId;
       updateSyncIndicator();
       syncDlg.showModal();
-    });
+    };
+    $('#sync-btn').addEventListener('click', openSyncDialog);
+    $('#bnav-sync')?.addEventListener('click', openSyncDialog);
     $('#sync-close-btn').addEventListener('click', () => syncDlg.close());
+    syncDlg.addEventListener('click', (e) => {
+      if (e.target === syncDlg) syncDlg.close();
+    });
     $('#create-gist-btn').addEventListener('click', createPrivateGist);
     $('#find-gist-btn').addEventListener('click', findExistingGist);
     $('#sync-now-btn').addEventListener('click', () => syncNow(true));
@@ -1187,10 +1359,13 @@
 
   // --- Init ---
   async function init() {
+    initTheme();
+    syncHeaderHeightVar();
     loadLocalState();
     bindEvents();
     updateSyncIndicator();
     updateTimerUI();
+    updateBottomNavActive();
     if (state.timer.running) startTimerLoop();
 
     if ('serviceWorker' in navigator) {

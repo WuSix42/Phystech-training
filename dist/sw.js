@@ -1,4 +1,4 @@
-const CACHE_NAME = 'phystech-math-v4';
+const CACHE_NAME = 'phystech-math-v5';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -32,7 +32,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
       return fetch(event.request).then((resp) => {
-        if (resp && resp.status === 200 && (url.origin === self.location.origin || url.hostname === 'cdn.jsdelivr.net')) {
+        if (resp && resp.status === 200 && (url.origin === self.location.origin || url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com')) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
