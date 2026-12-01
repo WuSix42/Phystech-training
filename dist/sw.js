@@ -1,4 +1,4 @@
-const CACHE_NAME = 'phystech-math-v5';
+const CACHE_NAME = 'phystech-math-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
